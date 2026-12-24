@@ -96,7 +96,8 @@ mod tests {
 
     #[test]
     fn reports_a_write_to_a_watched_file() {
-        let path = std::env::temp_dir().join(format!("watchit-test-{}", std::process::id()));
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("watched");
         fs::write(&path, b"before").unwrap();
         let (sender, receiver) = mpsc::channel();
         let mut watcher = Watcher::new(move |result: DebounceEventResult| {
@@ -109,7 +110,6 @@ mod tests {
         drop(file);
 
         let events = receiver.recv_timeout(Duration::from_secs(20));
-        fs::remove_file(&path).unwrap();
         assert!(!events.expect("no event").expect("watch error").is_empty());
     }
 

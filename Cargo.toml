@@ -17,3 +17,6 @@
     notify                = "9.0.1"
     notify-debouncer-full = "0.8.0"
     tracing               = "0.1.45"
+
+[dev-dependencies]
+tempfile = "3.27.0"
