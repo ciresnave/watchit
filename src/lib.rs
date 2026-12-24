@@ -1,6 +1,6 @@
 //!  # WatchIt!
 //!
-//! We've got our eyes on your files. WatchIt will run your callback when a file changes. It's easy to use and simple to understand. WatchIt is cross platform and works on Linux, BSD, Mac and Windows.
+//! We've got our eyes on your files. WatchIt will run your callback when a file changes. It's easy to use and simple to understand. WatchIt is built on [notify](https://crates.io/crates/notify); its tests run on Linux, macOS and Windows.
 //!
 //! ## Usage
 //!
@@ -8,7 +8,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//!     watchit = "0.1"
+//!     watchit = "0.2"
 //! ```
 //!
 //! Create a watcher with a callback, then add the files to watch:
@@ -90,7 +90,7 @@ impl Watcher {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, io::Write as _, sync::mpsc};
+    use std::{fs, io::Write as _, sync::mpsc, time::Instant};
 
     use super::*;
 
@@ -111,6 +111,71 @@ mod tests {
 
         let events = receiver.recv_timeout(Duration::from_secs(20));
         assert!(!events.expect("no event").expect("watch error").is_empty());
+    }
+
+    #[test]
+    fn events_arrive_after_the_two_second_debounce() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("watched");
+        fs::write(&path, b"before").unwrap();
+        let (sender, receiver) = mpsc::channel();
+        let mut watcher = Watcher::new(move |result: DebounceEventResult| {
+            let _ = sender.send(result);
+        });
+        watcher.watch(path.to_str().unwrap()).unwrap();
+
+        let start = Instant::now();
+        fs::write(&path, b"after").unwrap();
+
+        receiver
+            .recv_timeout(Duration::from_secs(20))
+            .expect("no event")
+            .expect("watch error");
+        assert!(start.elapsed() >= Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_folder_watch_does_not_report_files_in_subfolders() {
+        let folder = tempfile::tempdir().unwrap();
+        let sub = folder.path().join("sub");
+        fs::create_dir(&sub).unwrap();
+        let (sender, receiver) = mpsc::channel();
+        let mut watcher = Watcher::new(move |result: DebounceEventResult| {
+            let _ = sender.send(result);
+        });
+        watcher.watch(folder.path().to_str().unwrap()).unwrap();
+
+        fs::write(sub.join("deep"), b"x").unwrap();
+        fs::write(folder.path().join("direct"), b"x").unwrap();
+
+        let mut names = Vec::new();
+        while let Ok(result) = receiver.recv_timeout(Duration::from_secs(6)) {
+            for event in result.expect("watch error") {
+                for path in &event.paths {
+                    names.extend(path.file_name().map(|n| n.to_owned()));
+                }
+            }
+        }
+        assert!(names.iter().any(|n| n == "direct"), "{names:?}");
+        assert!(!names.iter().any(|n| n == "deep"), "{names:?}");
+    }
+
+    #[test]
+    fn dropping_the_watcher_stops_the_callbacks() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("watched");
+        fs::write(&path, b"before").unwrap();
+        let (sender, receiver) = mpsc::channel::<DebounceEventResult>();
+        let mut watcher = Watcher::new(move |result| {
+            let _ = sender.send(result);
+        });
+        watcher.watch(path.to_str().unwrap()).unwrap();
+        drop(watcher);
+
+        fs::write(&path, b"after").unwrap();
+
+        // The handler, and its sender, are dropped with the watcher.
+        assert!(receiver.recv_timeout(Duration::from_secs(5)).is_err());
     }
 
     #[test]
