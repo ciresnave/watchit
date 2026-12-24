@@ -58,6 +58,9 @@ impl Watcher {
     ///
     /// # Returns
     /// A new instance of the file watcher.
+    ///
+    /// # Panics
+    /// Panics if the platform watcher cannot start.
     pub fn new(handler: impl DebounceEventHandler) -> Self {
         let result = Self {
             debouncer: new_debouncer(Duration::from_secs(2), None, handler).unwrap(),
@@ -179,6 +182,26 @@ mod tests {
 
         // The handler, and its sender, are dropped with the watcher.
         assert!(receiver.recv_timeout(Duration::from_secs(5)).is_err());
+    }
+
+    #[test]
+    fn a_deleted_file_is_a_remove_event() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("doomed");
+        fs::write(&path, b"x").unwrap();
+        let (sender, receiver) = mpsc::channel();
+        let mut watcher = Watcher::new(move |result: DebounceEventResult| {
+            let _ = sender.send(result);
+        });
+        watcher.watch(folder.path().to_str().unwrap()).unwrap();
+
+        fs::remove_file(&path).unwrap();
+
+        let mut kinds = Vec::new();
+        while let Ok(result) = receiver.recv_timeout(Duration::from_secs(6)) {
+            kinds.extend(result.expect("watch error").into_iter().map(|e| e.kind));
+        }
+        assert!(kinds.iter().any(|k| k.is_remove()), "{kinds:?}");
     }
 
     #[test]

@@ -58,4 +58,3 @@ The 2 seconds cannot be changed, and there is no way to stop watching one path.
 - `watch` returns an error for a path that does not exist.
 - Watching a folder reports changes to its direct entries, not to files in its subfolders.
 - Dropping the `Watcher` stops the callbacks.
-- `Watcher::new` panics if the platform watcher cannot start.
