@@ -8,11 +8,12 @@
     keywords      = ["event", "filesystem", "notify", "os", "watch"]
     license       = "MIT"
     name          = "watchit"
+    rust-version  = "1.91"
     readme        = "README.md"
     repository    = "https://github.com/ciresnave/watchit"
     version       = "0.1.0"
 
 [dependencies]
-    notify                = "6.1.1"
-    notify-debouncer-full = "0.3.1"
-    tracing               = "0.1.40"
+    notify                = "9.0.1"
+    notify-debouncer-full = "0.8.0"
+    tracing               = "0.1.45"

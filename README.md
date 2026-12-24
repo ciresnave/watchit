@@ -11,14 +11,13 @@ Add watchit to your cargo.toml:
     watchit = "0.1"
 ```
 
-Create and instance of the Watcher with a callback:
+Create a watcher with a callback, then add the files to watch:
 
-```Rust
-let mut watcher = Watcher::new(|event| println!(event));
-```
+```rust,no_run
+use watchit::Watcher;
 
-Add a file to be watched:
-
-```Rust
-watcher.watch("file.txt");
+let mut watcher = Watcher::new(|result| println!("{result:?}"));
+watcher.watch("file.txt").unwrap();
+// Events arrive while `watcher` is alive.
+std::thread::park();
 ```

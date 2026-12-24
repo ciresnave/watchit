@@ -11,24 +11,28 @@
 //!     watchit = "0.1"
 //! ```
 //!
-//! Create and instance of the Watcher with a callback:
+//! Create a watcher with a callback, then add the files to watch:
 //!
-//! ```Rust
-//! let mut watcher = Watcher::new(|event| println!(event));
+//! ```no_run
+//! use watchit::Watcher;
+//!
+//! let mut watcher = Watcher::new(|result| println!("{result:?}"));
+//! watcher.watch("file.txt").unwrap();
+//! // Events arrive while `watcher` is alive.
+//! std::thread::park();
 //! ```
-//!
-//! Add a file to be watched:
-//!
-//! ```Rust
-//! watcher.watch("file.txt");
-//! ```
+
+/// Compiles the README examples.
+#[doc = include_str!("../README.md")]
+#[cfg(doctest)]
+pub struct ReadmeDoctests;
 
 use std::{path::Path, time::Duration};
 
 pub use notify::Error;
-use notify::{RecursiveMode, Watcher as _};
-use notify_debouncer_full::{self, new_debouncer, DebounceEventHandler};
-use tracing;
+use notify::RecursiveMode;
+use notify_debouncer_full::new_debouncer;
+pub use notify_debouncer_full::{DebounceEventHandler, DebounceEventResult, DebouncedEvent};
 
 /// A watcher that monitors files for changes and debounces events.
 ///
@@ -38,7 +42,7 @@ use tracing;
 pub struct Watcher {
     debouncer: notify_debouncer_full::Debouncer<
         notify::RecommendedWatcher,
-        notify_debouncer_full::FileIdMap,
+        notify_debouncer_full::RecommendedCache,
     >,
 }
 
@@ -65,7 +69,7 @@ impl Watcher {
     /// Watches the specified file for changes.
     ///
     /// This function sets up a file watcher to monitor the specified file for any changes.
-    /// When a change is detected, the file is added to the debouncer's cache to be processed later.
+    /// Changes are reported to the handler given to [`Watcher::new`].
     /// The function returns a `Result` indicating whether the file watcher was successfully set up.
     ///
     /// # Arguments
@@ -76,12 +80,7 @@ impl Watcher {
     pub fn watch(&mut self, filename: &str) -> Result<(), Error> {
         let result = self
             .debouncer
-            .watcher()
             .watch(Path::new(filename), RecursiveMode::NonRecursive);
-
-        self.debouncer
-            .cache()
-            .add_root(Path::new(filename), RecursiveMode::NonRecursive);
 
         tracing::debug!("Watching file for changes: {}", filename);
 
@@ -90,31 +89,33 @@ impl Watcher {
 }
 
 #[cfg(test)]
-/// This module contains tests for the functionality of the `Watcher` struct.
-///
-/// The `it_works` test verifies that the `Watcher` correctly detects changes to a file.
-/// It creates a file, sets up a `Watcher` to monitor the file, and then checks that the
-/// `Watcher` correctly reports the file change event.
 mod tests {
-    use std::{fs::File, io::Write as _, thread::sleep};
+    use std::{fs, io::Write as _, sync::mpsc};
 
     use super::*;
 
     #[test]
-    fn it_works() {
-        static mut FILE_CHANGED: bool = false;
-        let mut file = File::create(Path::new("test.testfile")).unwrap();
-        let mut watcher = Watcher::new(move |event| {
-            tracing::debug!("Event: {:#?}", event);
-            unsafe { FILE_CHANGED = true };
+    fn reports_a_write_to_a_watched_file() {
+        let path = std::env::temp_dir().join(format!("watchit-test-{}", std::process::id()));
+        fs::write(&path, b"before").unwrap();
+        let (sender, receiver) = mpsc::channel();
+        let mut watcher = Watcher::new(move |result: DebounceEventResult| {
+            let _ = sender.send(result);
         });
-        watcher.watch("test.testfile").unwrap();
-        assert_eq!(unsafe { FILE_CHANGED }, false);
-        file.write_all(b"test").unwrap();
-        file.flush().unwrap();
+        watcher.watch(path.to_str().unwrap()).unwrap();
+
+        let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        file.write_all(b"after").unwrap();
         drop(file);
-        sleep(Duration::from_secs(4));
-        assert_eq!(unsafe { FILE_CHANGED }, true);
-        std::fs::remove_file(Path::new("test.testfile")).unwrap();
+
+        let events = receiver.recv_timeout(Duration::from_secs(20));
+        fs::remove_file(&path).unwrap();
+        assert!(!events.expect("no event").expect("watch error").is_empty());
+    }
+
+    #[test]
+    fn a_missing_file_is_an_error() {
+        let mut watcher = Watcher::new(|_: DebounceEventResult| {});
+        assert!(watcher.watch("no-such-file.watchit").is_err());
     }
 }
