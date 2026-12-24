@@ -110,7 +110,10 @@ mod tests {
         drop(file);
 
         let events = receiver.recv_timeout(Duration::from_secs(20));
-        assert!(!events.expect("no event").expect("watch error").is_empty());
+        let events = events.expect("no event").expect("watch error");
+        assert!(events
+            .iter()
+            .any(|e| e.kind.is_modify() || e.kind.is_create()));
     }
 
     #[test]
@@ -176,6 +179,33 @@ mod tests {
 
         // The handler, and its sender, are dropped with the watcher.
         assert!(receiver.recv_timeout(Duration::from_secs(5)).is_err());
+    }
+
+    #[test]
+    fn one_watcher_watches_two_paths() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let (sender, receiver) = mpsc::channel();
+        let mut watcher = Watcher::new(move |result: DebounceEventResult| {
+            let _ = sender.send(result);
+        });
+        watcher.watch(first.path().to_str().unwrap()).unwrap();
+        watcher.watch(second.path().to_str().unwrap()).unwrap();
+
+        fs::write(first.path().join("one"), b"x").unwrap();
+        fs::write(second.path().join("two"), b"x").unwrap();
+
+        let mut names = Vec::new();
+        while let Ok(result) = receiver.recv_timeout(Duration::from_secs(6)) {
+            for event in result.expect("watch error") {
+                for path in &event.paths {
+                    names.extend(path.file_name().map(|n| n.to_owned()));
+                }
+            }
+        }
+        for expected in ["one", "two"] {
+            assert!(names.iter().any(|n| n == expected), "{names:?}");
+        }
     }
 
     #[test]
