@@ -8,7 +8,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//!     watchit = "0.2"
+//!     watchit = "0.3"
 //! ```
 //!
 //! Create a watcher with a callback, then add the files to watch:
@@ -16,7 +16,7 @@
 //! ```no_run
 //! use watchit::Watcher;
 //!
-//! let mut watcher = Watcher::new(|result| println!("{result:?}"));
+//! let mut watcher = Watcher::new(|result| println!("{result:?}")).unwrap();
 //! watcher.watch("file.txt").unwrap();
 //! // Events arrive while `watcher` is alive.
 //! std::thread::park();
@@ -59,34 +59,46 @@ impl Watcher {
     /// # Returns
     /// A new instance of the file watcher.
     ///
-    /// # Panics
-    /// Panics if the platform watcher cannot start.
-    pub fn new(handler: impl DebounceEventHandler) -> Self {
+    /// # Errors
+    /// Returns an error if the platform watcher cannot start.
+    pub fn new(handler: impl DebounceEventHandler) -> Result<Self, Error> {
         let result = Self {
-            debouncer: new_debouncer(Duration::from_secs(2), None, handler).unwrap(),
+            debouncer: new_debouncer(Duration::from_secs(2), None, handler)?,
         };
         tracing::debug!("Created new file watcher");
-        result
+        Ok(result)
     }
 
-    /// Watches the specified file for changes.
+    /// Watches a file or folder for changes.
     ///
-    /// This function sets up a file watcher to monitor the specified file for any changes.
-    /// Changes are reported to the handler given to [`Watcher::new`].
-    /// The function returns a `Result` indicating whether the file watcher was successfully set up.
+    /// Changes are reported to the handler given to [`Watcher::new`]. A folder watch
+    /// reports its direct entries only.
     ///
-    /// # Arguments
-    /// * `filename` - The path to the file to be watched.
-    ///
-    /// # Returns
-    /// A `Result` containing either an empty `()` value on success, or an `Error` on failure.
-    pub fn watch(&mut self, filename: &str) -> Result<(), Error> {
-        let result = self
-            .debouncer
-            .watch(Path::new(filename), RecursiveMode::NonRecursive);
+    /// # Errors
+    /// Returns an error if the path cannot be watched, such as when it does not exist.
+    pub fn watch(&mut self, path: impl AsRef<Path>) -> Result<(), Error> {
+        self.add(path.as_ref(), RecursiveMode::NonRecursive)
+    }
 
-        tracing::debug!("Watching file for changes: {}", filename);
+    /// Watches a folder and everything below it.
+    ///
+    /// # Errors
+    /// Returns an error if the path cannot be watched, such as when it does not exist.
+    pub fn watch_recursive(&mut self, path: impl AsRef<Path>) -> Result<(), Error> {
+        self.add(path.as_ref(), RecursiveMode::Recursive)
+    }
 
+    /// Stops watching a path given to [`Watcher::watch`] or [`Watcher::watch_recursive`].
+    ///
+    /// # Errors
+    /// Returns an error if the path is not being watched.
+    pub fn unwatch(&mut self, path: impl AsRef<Path>) -> Result<(), Error> {
+        self.debouncer.unwatch(path.as_ref())
+    }
+
+    fn add(&mut self, path: &Path, mode: RecursiveMode) -> Result<(), Error> {
+        let result = self.debouncer.watch(path, mode);
+        tracing::debug!("Watching for changes: {}", path.display());
         result
     }
 }
@@ -105,7 +117,8 @@ mod tests {
         let (sender, receiver) = mpsc::channel();
         let mut watcher = Watcher::new(move |result: DebounceEventResult| {
             let _ = sender.send(result);
-        });
+        })
+        .unwrap();
         watcher.watch(path.to_str().unwrap()).unwrap();
 
         let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
@@ -127,7 +140,8 @@ mod tests {
         let (sender, receiver) = mpsc::channel();
         let mut watcher = Watcher::new(move |result: DebounceEventResult| {
             let _ = sender.send(result);
-        });
+        })
+        .unwrap();
         watcher.watch(path.to_str().unwrap()).unwrap();
 
         let start = Instant::now();
@@ -148,7 +162,8 @@ mod tests {
         let (sender, receiver) = mpsc::channel();
         let mut watcher = Watcher::new(move |result: DebounceEventResult| {
             let _ = sender.send(result);
-        });
+        })
+        .unwrap();
         watcher.watch(folder.path().to_str().unwrap()).unwrap();
 
         fs::write(sub.join("deep"), b"x").unwrap();
@@ -174,7 +189,8 @@ mod tests {
         let (sender, receiver) = mpsc::channel::<DebounceEventResult>();
         let mut watcher = Watcher::new(move |result| {
             let _ = sender.send(result);
-        });
+        })
+        .unwrap();
         watcher.watch(path.to_str().unwrap()).unwrap();
         drop(watcher);
 
@@ -192,7 +208,8 @@ mod tests {
         let (sender, receiver) = mpsc::channel();
         let mut watcher = Watcher::new(move |result: DebounceEventResult| {
             let _ = sender.send(result);
-        });
+        })
+        .unwrap();
         watcher.watch(folder.path().to_str().unwrap()).unwrap();
 
         fs::remove_file(&path).unwrap();
@@ -211,7 +228,8 @@ mod tests {
         let (sender, receiver) = mpsc::channel();
         let mut watcher = Watcher::new(move |result: DebounceEventResult| {
             let _ = sender.send(result);
-        });
+        })
+        .unwrap();
         watcher.watch(first.path().to_str().unwrap()).unwrap();
         watcher.watch(second.path().to_str().unwrap()).unwrap();
 
@@ -233,7 +251,67 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_an_error() {
-        let mut watcher = Watcher::new(|_: DebounceEventResult| {});
+        let mut watcher = Watcher::new(|_: DebounceEventResult| {}).unwrap();
         assert!(watcher.watch("no-such-file.watchit").is_err());
+        assert!(watcher.watch_recursive("no-such-file.watchit").is_err());
+    }
+
+    fn channel_watcher() -> (Watcher, mpsc::Receiver<DebounceEventResult>) {
+        let (sender, receiver) = mpsc::channel();
+        let watcher = Watcher::new(move |result: DebounceEventResult| {
+            let _ = sender.send(result);
+        })
+        .unwrap();
+        (watcher, receiver)
+    }
+
+    fn names(receiver: &mpsc::Receiver<DebounceEventResult>) -> Vec<std::ffi::OsString> {
+        let mut names = Vec::new();
+        while let Ok(result) = receiver.recv_timeout(Duration::from_secs(6)) {
+            for event in result.expect("watch error") {
+                for path in &event.paths {
+                    names.extend(path.file_name().map(|n| n.to_owned()));
+                }
+            }
+        }
+        names
+    }
+
+    #[test]
+    fn a_recursive_watch_reports_files_in_subfolders() {
+        let folder = tempfile::tempdir().unwrap();
+        let sub = folder.path().join("sub");
+        fs::create_dir(&sub).unwrap();
+        let (mut watcher, receiver) = channel_watcher();
+        watcher.watch_recursive(folder.path()).unwrap();
+
+        fs::write(sub.join("deep"), b"x").unwrap();
+
+        let names = names(&receiver);
+        assert!(names.iter().any(|n| n == "deep"), "{names:?}");
+    }
+
+    #[test]
+    fn unwatch_stops_one_path_and_keeps_the_others() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let (mut watcher, receiver) = channel_watcher();
+        watcher.watch(first.path()).unwrap();
+        watcher.watch(second.path()).unwrap();
+        watcher.unwatch(first.path()).unwrap();
+
+        fs::write(first.path().join("one"), b"x").unwrap();
+        fs::write(second.path().join("two"), b"x").unwrap();
+
+        let names = names(&receiver);
+        assert!(names.iter().any(|n| n == "two"), "{names:?}");
+        assert!(!names.iter().any(|n| n == "one"), "{names:?}");
+    }
+
+    #[test]
+    fn unwatching_an_unwatched_path_is_an_error() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut watcher, _receiver) = channel_watcher();
+        assert!(watcher.unwatch(folder.path()).is_err());
     }
 }

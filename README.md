@@ -8,7 +8,7 @@ Add watchit to your cargo.toml:
 
 ```toml
 [dependencies]
-    watchit = "0.2"
+    watchit = "0.3"
 ```
 
 Create a watcher with a callback, then add the files to watch:
@@ -16,7 +16,7 @@ Create a watcher with a callback, then add the files to watch:
 ```rust,no_run
 use watchit::Watcher;
 
-let mut watcher = Watcher::new(|result| println!("{result:?}"));
+let mut watcher = Watcher::new(|result| println!("{result:?}")).unwrap();
 watcher.watch("file.txt").unwrap();
 // Events arrive while `watcher` is alive.
 std::thread::park();
@@ -41,7 +41,8 @@ let mut watcher = Watcher::new(|result: DebounceEventResult| match result {
         }
     }
     Err(errors) => eprintln!("watch errors: {errors:?}"),
-});
+})
+.unwrap();
 watcher.watch("config").unwrap(); // the folder that holds app.toml
 watcher.watch("plugins").unwrap(); // call `watch` once for each path
 std::thread::park();
@@ -49,12 +50,16 @@ std::thread::park();
 
 The callback must be `FnMut`, `Send` and `'static`, and runs on a background thread.
 Some programs save a file by replacing it, so watch the folder, as above, rather than the file.
-The 2 seconds cannot be changed, and there is no way to stop watching one path.
+The 2 seconds cannot be changed.
 
 ## Behaviour
 
 - Events are collected for 2 seconds before the callback gets them, so expect that delay.
 - The callback receives a `DebounceEventResult`: a list of events, or a list of errors.
-- `watch` returns an error for a path that does not exist.
+- `Watcher::new` returns an error if the platform watcher cannot start.
+- `watch`, `watch_recursive` and `unwatch` take anything that is `AsRef<Path>`.
+- `watch` and `watch_recursive` return an error for a path that does not exist.
 - Watching a folder reports changes to its direct entries, not to files in its subfolders.
+  `watch_recursive` reports the subfolders too.
+- `unwatch` stops one path and keeps the others; it is an error for a path not being watched.
 - Dropping the `Watcher` stops the callbacks.
