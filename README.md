@@ -62,4 +62,6 @@ The 2 seconds cannot be changed.
 - Watching a folder reports changes to its direct entries, not to files in its subfolders.
   `watch_recursive` reports the subfolders too.
 - `unwatch` stops one path and keeps the others; it is an error for a path not being watched.
+- What happens when watched paths overlap (the same path twice, or a folder inside a folder
+  watched recursively) is unspecified.
 - Dropping the `Watcher` stops the callbacks.
