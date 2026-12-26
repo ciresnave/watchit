@@ -16,10 +16,14 @@
 //! ```no_run
 //! use watchit::Watcher;
 //!
-//! let mut watcher = Watcher::new(|result| println!("{result:?}")).unwrap();
-//! watcher.watch("file.txt").unwrap();
-//! // Events arrive while `watcher` is alive.
-//! std::thread::park();
+//! fn main() -> Result<(), watchit::Error> {
+//!     let mut watcher = Watcher::new(|result| println!("{result:?}"))?;
+//!     watcher.watch("config")?; // a folder that exists
+//!     // Events arrive while `watcher` is alive.
+//!     loop {
+//!         std::thread::park(); // may wake on its own, hence the loop
+//!     }
+//! }
 //! ```
 
 /// Compiles the README examples.
