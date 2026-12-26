@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-26 (allocated by pm-assist; Breaking)
 
 ### Changed
 
