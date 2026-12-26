@@ -269,6 +269,16 @@ mod tests {
         (watcher, receiver)
     }
 
+    fn paths(receiver: &mpsc::Receiver<DebounceEventResult>) -> Vec<std::path::PathBuf> {
+        let mut paths = Vec::new();
+        while let Ok(result) = receiver.recv_timeout(Duration::from_secs(6)) {
+            for event in result.expect("watch error") {
+                paths.extend(event.event.paths);
+            }
+        }
+        paths
+    }
+
     fn names(receiver: &mpsc::Receiver<DebounceEventResult>) -> Vec<std::ffi::OsString> {
         let mut names = Vec::new();
         while let Ok(result) = receiver.recv_timeout(Duration::from_secs(6)) {
@@ -310,6 +320,39 @@ mod tests {
         let names = names(&receiver);
         assert!(names.iter().any(|n| n == "two"), "{names:?}");
         assert!(!names.iter().any(|n| n == "one"), "{names:?}");
+    }
+
+    #[test]
+    fn a_relative_path_is_resolved_against_the_current_directory() {
+        // Under the current directory, so that nothing has to change it.
+        let folder = tempfile::tempdir_in(".").unwrap();
+        let relative = Path::new(folder.path().file_name().unwrap());
+        let (mut watcher, receiver) = channel_watcher();
+        watcher.watch(relative).unwrap();
+
+        fs::write(relative.join("inside"), b"x").unwrap();
+
+        let paths = paths(&receiver);
+        let expected = std::env::current_dir().unwrap().join(relative);
+        let expected = expected.canonicalize().unwrap();
+        assert!(
+            paths.iter().any(|p| p.ends_with("inside")
+                && p.parent().unwrap().canonicalize().unwrap() == expected),
+            "{paths:?}"
+        );
+    }
+
+    #[test]
+    fn a_renamed_file_is_reported_under_its_new_name() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("old"), b"x").unwrap();
+        let (mut watcher, receiver) = channel_watcher();
+        watcher.watch(folder.path()).unwrap();
+
+        fs::rename(folder.path().join("old"), folder.path().join("new")).unwrap();
+
+        let paths = paths(&receiver);
+        assert!(paths.iter().any(|p| p.ends_with("new")), "{paths:?}");
     }
 
     #[test]

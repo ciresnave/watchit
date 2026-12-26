@@ -82,8 +82,11 @@ the file.
 - What happens when watched paths overlap (the same path twice, or a folder inside a folder
   watched recursively) is unspecified.
 - Dropping the `Watcher` stops the callbacks.
-- Unspecified: whether `event.paths` are absolute, how a rename is reported, what a watch does
-  after its path is deleted or renamed, whether watching goes on after an `Err`, which errors arrive
-  there, whether a list of events can be empty, whether a change to a watched folder itself is
-  reported, what a relative path is resolved against, and what `watch_recursive` does with a file.
+- A relative path is resolved against the current directory.
+- A file renamed inside a watched folder shows up in `event.paths` under its new name. The event's
+  `kind`, and whether the old name appears, depend on the platform.
+- Unspecified: whether `event.paths` are absolute, what a watch does after its path is deleted or
+  renamed, whether watching goes on
+  after an `Err`, which errors arrive there, whether a list of events can be empty, whether a change
+  to a watched folder itself is reported, and what `watch_recursive` does with a file.
 - Needs Rust 1.91 or newer.
