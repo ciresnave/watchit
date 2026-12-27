@@ -55,3 +55,16 @@ fn a_folder_watch_sees_a_file_saved_by_replacing_it() {
         assert!(seen, "save {round} was not reported");
     }
 }
+
+#[test]
+fn a_channel_sender_is_a_handler() {
+    let folder = tempfile::tempdir().unwrap();
+    let (sender, receiver) = mpsc::channel::<DebounceEventResult>();
+    let mut watcher = Watcher::new(sender).unwrap();
+    watcher.watch(folder.path()).unwrap();
+
+    fs::write(folder.path().join("made"), b"x").unwrap();
+
+    let events = receiver.recv_timeout(Duration::from_secs(20));
+    assert!(!events.expect("no event").expect("watch error").is_empty());
+}

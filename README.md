@@ -29,8 +29,8 @@ fn main() -> Result<(), watchit::Error> {
 ## Reading events
 
 The callback gets a `DebounceEventResult`, which is
-`Result<Vec<DebouncedEvent>, Vec<watchit::Error>>`. `watchit` exports `Watcher`, `DebounceEventResult`,
-`DebouncedEvent` and `Error`, and the code here needs no other dependency. Each event is a `notify` event with the time it was seen; read its
+`Result<Vec<DebouncedEvent>, Vec<watchit::Error>>`. `watchit` exports `Watcher`, `DebounceEventHandler`,
+`DebounceEventResult`, `DebouncedEvent` and `Error`, and the code here needs no other dependency. Each event is a `notify` event with the time it was seen; read its
 `kind` (test it with `is_create()`, `is_modify()` or `is_remove()`; there are other kinds) and
 `paths` fields, as on [`notify::Event`](https://docs.rs/notify/9/notify/event/struct.Event.html).
 To match on `notify::EventKind` or `notify::ErrorKind` themselves, also depend on `notify = "9"`.
@@ -58,8 +58,9 @@ loop {
 }
 ```
 
-The callback must be `FnMut(DebounceEventResult)`, `Send` and `'static`, and runs on a background
-thread.
+A callback closure must be `FnMut(DebounceEventResult)`, `Send` and `'static`, and runs on a background
+thread. `Watcher::new` takes any `DebounceEventHandler`; a `std::sync::mpsc::Sender<DebounceEventResult>`
+is one too.
 Some programs save a file by replacing it, so watch the folder that holds it, as above, rather than
 the file.
 

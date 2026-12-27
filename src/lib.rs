@@ -4,7 +4,7 @@
 //!
 //! ## Usage
 //!
-//! Add watchit to your cargo.toml:
+//! Add watchit to your `Cargo.toml`:
 //!
 //! ```toml
 //! [dependencies]
@@ -271,24 +271,24 @@ mod tests {
 
     fn paths(receiver: &mpsc::Receiver<DebounceEventResult>) -> Vec<std::path::PathBuf> {
         let mut paths = Vec::new();
+        // A deadline, so that a stream of events cannot keep this waiting for ever.
+        let deadline = Instant::now() + Duration::from_secs(30);
         while let Ok(result) = receiver.recv_timeout(Duration::from_secs(6)) {
             for event in result.expect("watch error") {
                 paths.extend(event.event.paths);
+            }
+            if Instant::now() > deadline {
+                break;
             }
         }
         paths
     }
 
     fn names(receiver: &mpsc::Receiver<DebounceEventResult>) -> Vec<std::ffi::OsString> {
-        let mut names = Vec::new();
-        while let Ok(result) = receiver.recv_timeout(Duration::from_secs(6)) {
-            for event in result.expect("watch error") {
-                for path in &event.paths {
-                    names.extend(path.file_name().map(|n| n.to_owned()));
-                }
-            }
-        }
-        names
+        paths(receiver)
+            .iter()
+            .filter_map(|p| p.file_name().map(|n| n.to_owned()))
+            .collect()
     }
 
     #[test]
@@ -337,7 +337,9 @@ mod tests {
         let expected = expected.canonicalize().unwrap();
         assert!(
             paths.iter().any(|p| p.ends_with("inside")
-                && p.parent().unwrap().canonicalize().unwrap() == expected),
+                && p.parent()
+                    .and_then(|d| d.canonicalize().ok())
+                    .is_some_and(|d| d == expected)),
             "{paths:?}"
         );
     }

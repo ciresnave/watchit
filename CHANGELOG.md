@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- In 0.1.0 the README example did not compile; it now shows a callback that prints each result.
+
 ## 0.3.1 - 2026-12-27 (allocated by pm-assist; docs and tests)
 
 - Docs reworded, two tests added, mutation record.
