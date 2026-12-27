@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 - 2026-12-27 (allocated by pm-assist; docs and tests)
+
+- Docs reworded, two tests added, mutation record.
+
 ## 0.3.0 - 2026-12-26 (allocated by pm-assist; Breaking)
 
 ### Changed
