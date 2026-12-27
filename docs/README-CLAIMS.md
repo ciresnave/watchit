@@ -6,6 +6,7 @@ Audit of 2026-12-24: each run-time sentence in `README.md` needs a test that fai
 - Sentences removed or folded away as unpinnable: 1.
 - Claims now: 9; tested 9; untested 0.
 - After the ROADMAP rows (new behaviour): 13 claims; tested 12; untested 1.
+- After ROADMAP row 1 (2026-12-26): 15 claims; tested 14; untested 1.
 
 Untested:
 
@@ -25,3 +26,5 @@ One hand break at a time (not cargo-mutants): did the named test fail?
 | `a_recursive_watch_reports_files_in_subfolders` | yes | recursive watch made non-recursive |
 | `unwatch_stops_one_path_and_keeps_the_others` | yes | `unwatch` does nothing |
 | `unwatching_an_unwatched_path_is_an_error` | yes | `unwatch` does nothing |
+| `a_relative_path_is_resolved_against_the_current_directory` | yes | watch is undone at once |
+| `a_renamed_file_is_reported_under_its_new_name` | yes | watch is undone at once |
