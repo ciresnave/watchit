@@ -15,3 +15,8 @@ calls unspecified.
 
 **Stopped at 6 rounds, not converged; the last edits were not re-read.** One further round with a
 narrower brief reported 0 and is not counted.
+
+2026-12-27, one Sonnet reader at `d3e19be`, asked for a program that prints each event in a folder.
+It compiled and reported a create, a modify and a remove when run on Windows. Two points: what a
+watch does after an `Err` or after its folder is deleted or renamed (missing fact, stated as
+unspecified, does not stop a first program); which other event kinds there are (nicety).
