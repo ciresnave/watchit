@@ -58,3 +58,4 @@ One hand break at a time (not cargo-mutants): did the named test fail?
 | `unwatching_an_unwatched_path_is_an_error`                  | yes    | `unwatch` does nothing             |
 | `a_relative_path_is_resolved_against_the_current_directory` | yes    | watch is undone at once            |
 | `a_renamed_file_is_reported_under_its_new_name`             | yes    | watch is undone at once            |
+| `a_channel_sender_is_a_handler`                             | yes    | watch does nothing                 |
